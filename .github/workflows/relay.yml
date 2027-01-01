@@ -1,0 +1,55 @@
+name: relay
+on:
+  workflow_dispatch:
+    inputs:
+      plan:
+        required: false
+        default: ''
+      method:
+        required: false
+        default: 'GET'
+      url:
+        required: false
+        default: ''
+      headers:
+        required: false
+        default: '{}'
+      body:
+        required: false
+        default: ''
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    steps:
+      - name: call
+        env:
+          PLAN: ${{ inputs.plan }}
+          M: ${{ inputs.method }}
+          U: ${{ inputs.url }}
+          H: ${{ inputs.headers }}
+          B: ${{ inputs.body }}
+        run: |
+          python3 - <<'PY' > /tmp/out.txt
+          import os, json, urllib.request, urllib.error
+          plan = os.environ.get('PLAN') or ''
+          if plan.strip():
+              reqs = json.loads(plan)
+          else:
+              reqs = [{'method': os.environ['M'], 'url': os.environ['U'], 'headers': json.loads(os.environ['H'] or '{}'), 'body': os.environ.get('B') or ''}]
+          for i, q in enumerate(reqs):
+              m = q.get('method','GET'); u = q['url']; hd = q.get('headers') or {}; b = q.get('body') or ''
+              data = b.encode() if b else None
+              print('=== REQ', i, m, u)
+              try:
+                  r = urllib.request.Request(u, data=data, headers=hd, method=m)
+                  try:
+                      resp = urllib.request.urlopen(r, timeout=40)
+                  except urllib.error.HTTPError as e:
+                      resp = e
+                  body = resp.read().decode('utf-8','replace')
+                  print('STATUS', resp.status if hasattr(resp,'status') else resp.code)
+                  print('BODY', body[:6000].replace('\n',' '))
+              except Exception as e:
+                  print('ERR', repr(e))
+          PY
+          cat /tmp/out.txt
